@@ -38,7 +38,7 @@ const pad = (value) => {
 
 // A downloaded Track skips the transcode decision, which needs the server:
 // the service worker answers its stream URL from the device.
-const makeMusicSrc = (trackId) =>
+export const makeMusicSrc = (trackId) =>
   downloads.isTrackDownloaded(trackId)
     ? subsonic.streamUrl(trackId)
     : decisionService.getProfile()
