@@ -36,8 +36,10 @@ export const createReachability = ({ probe, retryMs = 15000 }) => {
     timer = setTimeout(async () => {
       const answered = await Promise.resolve(probe()).catch(() => false)
       if (reachable) return // a request got through meanwhile
-      if (answered) set(true)
-      else check()
+      if (answered) {
+        stopChecking() // or markUnreachable takes it for still checking
+        set(true)
+      } else check()
     }, retryMs)
   }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { playbackDiagnostics } from '../diagnostics'
 import { serverReachability } from '../download'
 import { makeMusicSrc } from '../reducers/playerReducer'
 import { decisionService } from '../transcode'
@@ -19,7 +20,10 @@ const freshUrl = async (trackId) => {
 export const useTrackRetry = (audioInstance) => {
   const { queue, savedPlayIndex } = useSelector((state) => state.player)
   const [retry] = useState(() => {
-    const created = createTrackRetry({ freshUrl })
+    const created = createTrackRetry({
+      freshUrl,
+      onEvent: playbackDiagnostics.record,
+    })
     // A Track restored at a reload waits for the Listener to press play
     created.paused({ uuid: queue[savedPlayIndex || 0]?.uuid })
     return created

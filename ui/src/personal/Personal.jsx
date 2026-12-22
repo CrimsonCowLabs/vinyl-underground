@@ -14,6 +14,7 @@ import { SelectStreamingQuality } from './SelectStreamingQuality'
 import { DownloadsStorage } from './DownloadsStorage'
 import { AudioEffectsToggle } from './AudioEffectsToggle'
 import { VisualsToggle } from './VisualsToggle'
+import { PlaybackDiagnosticsToggle } from './PlaybackDiagnosticsToggle'
 import { isIOS } from '../audioplayer/audioEffects'
 
 const useStyles = makeStyles({
@@ -38,6 +39,7 @@ const Personal = () => {
         <VisualsToggle />
         <NotificationsToggle />
         {config.listenBrainzEnabled && <ListenBrainzScrobbleToggle />}
+        <PlaybackDiagnosticsToggle />
         <DownloadsStorage />
       </SimpleForm>
     </Card>

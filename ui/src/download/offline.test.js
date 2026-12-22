@@ -65,6 +65,18 @@ describe('createReachability', () => {
     expect(probe).toHaveBeenCalledTimes(2) // stops once reachable
   })
 
+  it('checks again when the server becomes unreachable another time', async () => {
+    vi.useFakeTimers()
+    const { reachability } = setup([true, true])
+    reachability.markUnreachable()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(reachability.isReachable()).toBe(true)
+
+    reachability.markUnreachable()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(reachability.isReachable()).toBe(true)
+  })
+
   it('stops checking when a request gets through', async () => {
     vi.useFakeTimers()
     const { reachability, probe } = setup()

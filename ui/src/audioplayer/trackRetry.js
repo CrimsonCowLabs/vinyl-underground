@@ -12,6 +12,8 @@
 // start to play when it is ready: the package plays whatever becomes playable.
 // When play is pressed with no source, the package reports an error, and that
 // starts the retries again, from where the Track was.
+import { failureDetail } from '../diagnostics/playbackDiagnostics'
+
 const FIRST_DELAY_MS = 3000
 const MAX_DELAY_MS = 60 * 1000
 const LIMIT_MS = 5 * 60 * 1000
@@ -30,10 +32,12 @@ const LOADING = 'loading' // a retry under way
 const RESUMED = 'resumed' // plays again, but hasn't recovered yet
 const STOPPED = 'stopped' // paused, or out of time
 
-export const createTrackRetry = ({ freshUrl }) => {
+// onEvent(type, about) hears of what the element doesn't tell, for playback
+// diagnostics.
+export const createTrackRetry = ({ freshUrl, onEvent = () => {} }) => {
   let audio = null
   // The Track that failed: { uuid, trackId, position, phase, startedAt,
-  // failures, unseekable }
+  // failures, attempts, unseekable }
   let failedTrack = null
   let elementLoad = null // the element's own load(), see attach
   let timer = null
@@ -73,6 +77,7 @@ export const createTrackRetry = ({ freshUrl }) => {
 
   const giveUp = () => {
     halt()
+    onEvent('retryGaveUp', { trackId: failedTrack.trackId })
     // The pause event is what stops the retries, as when the Listener pauses
     if (audio.paused) stop()
     else audio.pause()
@@ -104,11 +109,20 @@ export const createTrackRetry = ({ freshUrl }) => {
     if (audio.currentTime > 0) failedTrack.position = audio.currentTime
     failedTrack.phase = LOADING
     waitFor(ATTEMPT_MS)
+    const { trackId } = failedTrack
+    const number = ++failedTrack.attempts
+    onEvent('retryStarted', { trackId, attempt: number })
     let url
     try {
-      url = await freshUrl(failedTrack.trackId)
-    } catch {
-      if (mine === turn) waitForNext()
+      url = await freshUrl(trackId)
+    } catch (error) {
+      if (mine !== turn) return
+      onEvent('retryFailed', {
+        trackId,
+        attempt: number,
+        detail: failureDetail(error),
+      })
+      waitForNext()
       return
     }
     if (mine !== turn) return
@@ -124,6 +138,7 @@ export const createTrackRetry = ({ freshUrl }) => {
       phase: STOPPED,
       startedAt: Date.now(),
       failures: 0,
+      attempts: 0,
       unseekable: 0,
     }
   }
@@ -244,6 +259,7 @@ export const createTrackRetry = ({ freshUrl }) => {
       }
 
       if (playPressed) {
+        onEvent('playbackError', { trackId: info.trackId, detail: 'noSource' })
         pausedUuid = null
         attempt()
       } else if (audio.paused && pausedUuid === info.uuid) {
