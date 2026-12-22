@@ -6,6 +6,7 @@ import {
   useTranslate,
 } from 'react-admin'
 import { decisionService } from '../transcode'
+import { trackAhead } from '../audioplayer/trackAhead'
 
 // Must match the Preference values in core/streamquality.
 const PREFERENCES = ['auto', 'original', 'dataSaver']
@@ -47,6 +48,7 @@ export const SelectStreamingQuality = (props) => {
             setCurrent(preference)
             // Decisions already fetched were made with the old setting.
             decisionService.invalidateAll()
+            trackAhead.formatChanged()
           })
           .catch(() => notify('ra.page.error', 'warning'))
       }}
