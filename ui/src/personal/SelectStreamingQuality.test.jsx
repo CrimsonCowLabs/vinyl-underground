@@ -11,6 +11,7 @@ import {
 import { describe, afterEach, it, expect, vi } from 'vitest'
 import { SelectStreamingQuality } from './SelectStreamingQuality'
 import { decisionService } from '../transcode'
+import { trackAhead } from '../audioplayer/trackAhead'
 
 const renderSelect = (dataProvider) =>
   render(
@@ -66,8 +67,9 @@ describe('SelectStreamingQuality', () => {
     ).toBeNull()
   })
 
-  it('saves a new choice and drops cached stream decisions', async () => {
+  it('saves a new choice and drops what was made with the old one', async () => {
     const invalidateAll = vi.spyOn(decisionService, 'invalidateAll')
+    const formatChanged = vi.spyOn(trackAhead, 'formatChanged')
     const dataProvider = {
       getStreamingQuality: vi
         .fn()
@@ -87,5 +89,6 @@ describe('SelectStreamingQuality', () => {
       ),
     )
     await waitFor(() => expect(invalidateAll).toHaveBeenCalled())
+    expect(formatChanged).toHaveBeenCalled()
   })
 })
