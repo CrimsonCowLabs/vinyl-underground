@@ -193,6 +193,21 @@ describe('decisionService', () => {
     })
   })
 
+  describe('invalidate', () => {
+    it('re-fetches the decision of that song only', async () => {
+      await service.getDecision('song-1', fakeProfile)
+      await service.getDecision('song-2', fakeProfile)
+      mockFetchFn.mockClear()
+
+      service.invalidate('song-1')
+
+      await service.getDecision('song-1', fakeProfile)
+      await service.getDecision('song-2', fakeProfile)
+      expect(mockFetchFn).toHaveBeenCalledTimes(1)
+      expect(mockFetchFn.mock.calls[0][0]).toBe('song-1')
+    })
+  })
+
   describe('invalidateAll', () => {
     it('clears cache so next getDecision re-fetches', async () => {
       await service.getDecision('song-1', fakeProfile)

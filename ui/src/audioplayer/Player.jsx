@@ -45,6 +45,7 @@ import { useEqualizer } from '../equalizer'
 import '../visuals'
 import { PlayerThemeProvider } from './PlayerThemeProvider'
 import MiniPlayer from './MiniPlayer'
+import { useTrackRetry } from './useTrackRetry'
 
 const Player = () => {
   const theme = useCurrentTheme()
@@ -68,6 +69,7 @@ const Player = () => {
   const { authenticated } = useAuthState()
   useStationRefill()
   const stationSkips = useStationSkips()
+  const trackRetry = useTrackRetry(audioInstance)
   const playerRef = useTrackAhead(playerState)
 
   // Keep a ref to playerState so the mount effect can read the latest value
@@ -286,6 +288,9 @@ const Player = () => {
       audioChain.resume()
 
       dispatch(currentPlaying(info))
+      trackRetry.played()
+      // Not playing yet: this is called again once it does
+      if (trackRetry.isRetrying()) return
       if (info.duration) {
         const song = info.song
         document.title = `${song.title} - ${song.artist} - ${APP_NAME}`
@@ -322,33 +327,40 @@ const Player = () => {
         }
       }
     },
-    [dispatch, showNotifications, currentTrackId, stationSkips],
+    [dispatch, showNotifications, currentTrackId, stationSkips, trackRetry],
   )
 
-  const onAudioPlayTrackChange = useCallback(() => {
-    if (currentTrackId) {
-      stationSkips.trackLeft(currentTrackId, lastPositionMsRef.current)
-      subsonic.reportPlayback(
-        currentTrackId,
-        lastPositionMsRef.current,
-        'stopped',
+  const onAudioPlayTrackChange = useCallback(
+    (playId, audioLists) => {
+      trackRetry.chosen(
+        audioLists.find((item) => item.__PLAYER_KEY__ === playId)?.uuid,
       )
-    }
-    setHeartbeatTrackId(null)
-    setCurrentTrackId(null)
-  }, [currentTrackId, stationSkips])
+      if (currentTrackId) {
+        stationSkips.trackLeft(currentTrackId, lastPositionMsRef.current)
+        subsonic.reportPlayback(
+          currentTrackId,
+          lastPositionMsRef.current,
+          'stopped',
+        )
+      }
+      setHeartbeatTrackId(null)
+      setCurrentTrackId(null)
+    },
+    [currentTrackId, stationSkips, trackRetry],
+  )
 
   const onAudioPause = useCallback(
     (info) => {
       dispatch(currentPlaying(info))
+      const pausedAt = trackRetry.paused(info)
       if (!info.isRadio && currentTrackId) {
-        const posMs = Math.floor(info.currentTime * 1000)
+        const posMs = Math.floor(pausedAt * 1000)
         lastPositionMsRef.current = posMs
         subsonic.reportPlayback(currentTrackId, posMs, 'paused')
       }
       setHeartbeatTrackId(null)
     },
-    [dispatch, currentTrackId],
+    [dispatch, currentTrackId, trackRetry],
   )
 
   const onAudioEnded = useCallback(
@@ -386,8 +398,11 @@ const Player = () => {
           decisionService.prefetchDecisions(nextSongIds)
         }
       }
+
+      trackRetry.failed(audioInfo)
+      if (trackRetry.isRetrying()) setHeartbeatTrackId(null)
     },
-    [playerState.queue],
+    [playerState.queue, trackRetry],
   )
 
   const onBeforeDestroy = useCallback(() => {
