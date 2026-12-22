@@ -8,12 +8,14 @@
 //                   then, so it is given the one picked early
 //   audioListsPlay  loads a queued Track; gets the copy in memory as its source
 //   _getPlayInfo    works out the current Track's source again whenever Tracks
-//                   are added; keeps the copy it is playing from
+//                   are added, and a different one would restart it; keeps the
+//                   one it has
 // trackAhead.test.jsx runs against the real package, so an upgrade that moves
 // any of these fails there.
 import { useEffect, useRef } from 'react'
 import { downloads } from '../download'
 import { checkAudioResponse } from '../download/browserStorage'
+import subsonic from '../subsonic'
 
 // How far into the current Track the next one is downloaded, so quick skips
 // waste little data
@@ -37,10 +39,10 @@ export const createTrackAhead = ({ isOnDevice }) => {
   let player = null // the package's component instance
 
   // The next Track's copy, and the current Track's if it plays from one:
-  // { trackId, controller, url (once ready), failed, outdated }
+  // { trackId, controller, url (once ready), failed, unusable }
   const copies = new Set()
   const copyOf = (trackId) =>
-    [...copies].find((copy) => copy.trackId === trackId && !copy.outdated)
+    [...copies].find((copy) => copy.trackId === trackId && !copy.unusable)
   const isPlaying = (copy) => !!copy.url && copy.url === player.state.musicSrc
 
   // Shuffle's next queue entry, picked while the entry `from` plays
@@ -50,6 +52,15 @@ export const createTrackAhead = ({ isOnDevice }) => {
     copies.delete(copy)
     copy.controller.abort()
     if (copy.url) URL.revokeObjectURL(copy.url)
+  }
+
+  // Where a queued Track can start from without asking the server, if anywhere
+  const readySource = ({ trackId, isRadio }) => {
+    if (isRadio) return undefined
+    // The service worker answers a stored Track's stream URL. One queued
+    // before it was stored would ask for a transcode decision first.
+    if (isOnDevice(trackId)) return subsonic.streamUrl(trackId)
+    return copyOf(trackId)?.url
   }
 
   const start = async (track) => {
@@ -75,8 +86,8 @@ export const createTrackAhead = ({ isOnDevice }) => {
   const pickNext = () => {
     const { audioLists, playId } = player.state
     const others = audioLists.filter((track) => track[KEY] !== playId)
-    const from = others.length ? others : audioLists
-    const track = from[Math.floor(Math.random() * from.length)]
+    const choices = others.length ? others : audioLists
+    const track = choices[Math.floor(Math.random() * choices.length)]
     pick = { from: playId, key: track[KEY] }
     return track
   }
@@ -110,7 +121,7 @@ export const createTrackAhead = ({ isOnDevice }) => {
     if (!pickedTrack()) pick = null
     const next = nextTrack(due)
     copies.forEach((copy) => {
-      const isNext = copy.trackId === next?.trackId && !copy.outdated
+      const isNext = copy.trackId === next?.trackId && !copy.unusable
       if (!isNext && !isPlaying(copy)) release(copy)
     })
     if (
@@ -127,7 +138,7 @@ export const createTrackAhead = ({ isOnDevice }) => {
   // A copy the browser can't play isn't used again
   const onError = () => {
     copies.forEach((copy) => {
-      if (isPlaying(copy)) copy.outdated = true
+      if (isPlaying(copy)) copy.unusable = true
     })
   }
 
@@ -143,7 +154,7 @@ export const createTrackAhead = ({ isOnDevice }) => {
 
     instance.audioListsPlay = (key, ignore, state = instance.state) => {
       const track = state.audioLists.find((t) => t[KEY] === key)
-      const url = track && !track.isRadio && copyOf(track.trackId)?.url
+      const url = track && readySource(track)
       // One that failed to download gets another go the next time round
       copies.forEach((copy) => copy.failed && release(copy))
       if (!url) return audioListsPlay(key, ignore, state)
@@ -164,9 +175,7 @@ export const createTrackAhead = ({ isOnDevice }) => {
     instance._getPlayInfo = (audioLists) => {
       const info = _getPlayInfo(audioLists)
       const { playId, musicSrc } = instance.state
-      const stays =
-        [...copies].some(isPlaying) &&
-        info.audioLists.some((t) => t[KEY] === playId)
+      const stays = musicSrc && info.audioLists.some((t) => t[KEY] === playId)
       return stays ? { ...info, musicSrc } : info
     }
 
@@ -203,7 +212,7 @@ export const createTrackAhead = ({ isOnDevice }) => {
 
     // The format Tracks stream in changed: the next one is downloaded again.
     formatChanged() {
-      copies.forEach((copy) => (copy.outdated = true))
+      copies.forEach((copy) => (copy.unusable = true))
       update()
     },
   }

@@ -389,6 +389,18 @@ describe('when what comes next changes', () => {
     expect(String(fetch.mock.lastCall[0])).toContain('id=x')
   })
 
+  it('a Station refill keeps a streaming Track playing, whatever its URL is now', async () => {
+    let asked = 0
+    const a = {
+      ...queued('a'),
+      musicSrc: async () => `http://server/${++asked}/stream/a`,
+    }
+    const player = await setup([a, 'b'])
+    const { src } = player.audio
+    await player.dispatch(addTracks({ x: { id: 'x', title: 'Song x' } }))
+    expect(player.audio.src).toBe(src)
+  })
+
   it('a change of format downloads it again, the current one playing on', async () => {
     const player = await setup()
     await player.playTo(10)
@@ -527,6 +539,19 @@ describe('shuffle', () => {
 })
 
 describe('what is not downloaded ahead', () => {
+  it('a Track stored since it was queued starts without a decision', async () => {
+    const player = await setup()
+    vi.spyOn(downloads, 'isTrackDownloaded').mockImplementation(
+      (trackId) => trackId === 'b',
+    )
+    await player.playTo(10)
+    decisions = []
+    await player.end()
+    expect(decisions).toEqual([])
+    expect(player.audio.src).toContain('/rest/stream?')
+    expect(player.audio.src).toContain('id=b')
+  })
+
   it('a Track that belongs to a Download', async () => {
     vi.spyOn(downloads, 'isTrackDownloaded').mockImplementation(
       (trackId) => trackId === 'b',
