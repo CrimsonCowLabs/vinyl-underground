@@ -15,7 +15,7 @@ const ERRORS = {
 // Where the element loads the Track from
 const sourceOf = (audio, trackId) => {
   if (audio.src.startsWith('blob:')) return 'memory' // see trackAhead.js
-  return downloads.isTrackDownloaded(trackId) ? 'device' : 'network'
+  return downloads.isTrackDownloaded(trackId) ? 'download' : 'network'
 }
 
 // The media events recorded, each with what is recorded for it, if anything
@@ -23,7 +23,7 @@ const MEDIA_EVENTS = {
   loadstart: (audio, trackId) =>
     audio.getAttribute('src') && [
       'loadStarted',
-      { detail: sourceOf(audio, trackId) },
+      { detail: sourceOf(audio, trackId), position: undefined },
     ],
   playing: () => ['playing'],
   // A browser also pauses a Track that ends
@@ -33,6 +33,7 @@ const MEDIA_EVENTS = {
   waiting: (audio) =>
     audio.currentTime > 0 &&
     !audio.seeking && ['stalled', { detail: 'waiting' }],
+  // Nothing arrives, though there may be enough to play on
   stalled: () => ['stalled', { detail: 'slow' }],
   error: (audio) => ['playbackError', { detail: ERRORS[audio.error?.code] }],
 }

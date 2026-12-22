@@ -37,7 +37,7 @@ var playbackEventDetails = map[string][]string{
 	"downloadAheadReady":     nil,
 	"downloadAheadFailed":    {"network", "response"},
 	"downloadAheadCancelled": nil,
-	"loadStarted":            {"memory", "device", "network"},
+	"loadStarted":            {"memory", "download", "network"},
 	"playing":                nil,
 	"paused":                 nil,
 	"stalled":                {"waiting", "slow"},
@@ -120,14 +120,22 @@ func (d *playbackDiagnostics) receive(w http.ResponseWriter, r *http.Request) {
 	var batch playbackEventBatch
 	err := decodeStrict(http.MaxBytesReader(w, r.Body, maxPlaybackEventsBody), &batch)
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {
-		http.Error(w, "Too many events", http.StatusRequestEntityTooLarge)
+		refusePlaybackEvents(w, r, http.StatusRequestEntityTooLarge)
 		return
 	}
 	if err != nil || !diagnosticsDeviceID.MatchString(batch.Device) || len(batch.Events) > maxPlaybackEvents {
-		http.Error(w, "Bad Request", http.StatusBadRequest)
+		refusePlaybackEvents(w, r, http.StatusBadRequest)
 		return
 	}
 	if err := rest.RespondWithJSON(w, http.StatusOK, d.log(r, batch, arrivedAt)); err != nil {
+		log.Error(r.Context(), "Error writing playback diagnostics response", err)
+	}
+}
+
+// refusePlaybackEvents tells the app that this server, not a proxy in between, will never take the
+// request, so it drops the events in it.
+func refusePlaybackEvents(w http.ResponseWriter, r *http.Request, status int) {
+	if err := rest.RespondWithJSON(w, status, map[string]bool{"refused": true}); err != nil {
 		log.Error(r.Context(), "Error writing playback diagnostics response", err)
 	}
 }

@@ -188,7 +188,10 @@ var _ = Describe("Playback diagnostics endpoint", func() {
 
 	DescribeTable("refuses a request that isn't a batch of events",
 		func(body string, status int) {
-			Expect(post(alice, body).Code).To(Equal(status))
+			w := post(alice, body)
+			Expect(w.Code).To(Equal(status))
+			// What tells the app that it is no proxy refusing
+			Expect(w.Body.String()).To(MatchJSON(`{"refused":true}`))
 			Expect(lines()).To(BeEmpty())
 		},
 		Entry("not JSON", `evil`, http.StatusBadRequest),

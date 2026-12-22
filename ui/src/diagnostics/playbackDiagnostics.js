@@ -15,10 +15,10 @@ const EVENT_DETAILS = {
   downloadAheadReady: [],
   downloadAheadFailed: ['network', 'response'],
   downloadAheadCancelled: [],
-  loadStarted: ['memory', 'device', 'network'],
+  loadStarted: ['memory', 'download', 'network'],
   playing: [],
   paused: [],
-  stalled: ['waiting', 'slow'],
+  stalled: ['waiting', 'slow'], // ran out of audio; none is coming in
   playbackError: ['aborted', 'network', 'decode', 'notSupported', 'noSource'],
   retryStarted: [],
   retryFailed: ['network', 'response'],
@@ -28,7 +28,7 @@ const EVENT_DETAILS = {
   screenHidden: [],
   screenShown: [],
 }
-// No dots, so a token is never taken for one
+// As the server's diagnosticsTrackID. No dots, so a token is never taken for one
 const TRACK_ID = /^[A-Za-z0-9_-]{1,36}$/
 
 const SWITCH = 'playbackDiagnostics'
@@ -37,9 +37,6 @@ const MAX_BATCH = 100 // the server's limit
 const SEND_DELAY_MS = 10 * 1000
 const FIRST_RETRY_MS = 30 * 1000
 const MAX_RETRY_MS = 5 * 60 * 1000
-// The server will never take these requests, so they aren't sent again
-const REFUSED = [400, 413, 422]
-
 // Why a request for audio failed, as an event's detail: fetch rejects with a
 // TypeError when no answer came
 export const failureDetail = (error) =>
@@ -84,7 +81,8 @@ export const createPlaybackDiagnostics = ({
       // Something else may answer in the server's place, e.g. a Wi-Fi login page
       if (typeof answer?.accepted !== 'number') throw new Error('not accepted')
     } catch (error) {
-      if (!REFUSED.includes(error?.status)) throw error
+      // The server will never take these. A proxy's refusal says nothing.
+      if (error?.body?.refused !== true) throw error
     }
     await store.remove(events)
     return events.length === MAX_BATCH

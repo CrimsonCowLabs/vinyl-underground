@@ -209,6 +209,7 @@ describe('playback diagnostics', () => {
       ['the server fails', () => Promise.reject({ status: 503 })],
       ['the login has expired', () => Promise.reject({ status: 401 })],
       ['too many were sent', () => Promise.reject({ status: 429 })],
+      ['a proxy refuses them', () => Promise.reject({ status: 400 })],
       ['something else answers', () => Promise.resolve(undefined)],
     ])(
       'keeps events when %s, and asks less and less often',
@@ -232,7 +233,8 @@ describe('playback diagnostics', () => {
     )
 
     it('drops a batch the server refuses, so later events still arrive', async () => {
-      server.answer = () => Promise.reject({ status: 400 })
+      server.answer = () =>
+        Promise.reject({ status: 400, body: { refused: true } })
       diagnostics.record('playing', { trackId: 't1' })
       await diagnostics.flush()
 
