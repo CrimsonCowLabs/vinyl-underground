@@ -1445,6 +1445,10 @@
           "name": "Visuals",
           "help": "Moving visuals in Now Playing. Turn off to hide them entirely."
         },
+        "playbackDiagnostics": {
+          "name": "Playback diagnostics",
+          "help": "Sends what the player does on this device, with your name and the Tracks, to the server log. Turn on to find out why playback stops."
+        },
         "replaygain": "ReplayGain Mode",
         "preAmp": "ReplayGain PreAmp (dB)",
         "gain": {

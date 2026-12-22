@@ -80,6 +80,12 @@ func (api *Router) routes() http.Handler {
 	// Public
 	api.RX(r, "/translation", newTranslationRepository, false)
 
+	// Protected, but doesn't keep the Listener signed in
+	r.Group(func(r chi.Router) {
+		r.Use(server.Authenticator(api.ds))
+		api.addPlaybackDiagnosticsRoute(r)
+	})
+
 	// Protected
 	r.Group(func(r chi.Router) {
 		r.Use(server.Authenticator(api.ds))

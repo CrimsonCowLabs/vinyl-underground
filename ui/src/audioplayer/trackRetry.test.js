@@ -53,7 +53,7 @@ const lamplight = { uuid: 'u1', trackId: 't1' }
 const harbour = { uuid: 'u2', trackId: 't2' }
 
 describe('track retry', () => {
-  let audio, retry, freshUrl, track, playsHeard
+  let audio, retry, freshUrl, track, playsHeard, events
 
   // What the player package does with the element's events: it tells the
   // player, with the Track it has.
@@ -90,7 +90,9 @@ describe('track retry', () => {
     let n = 0
     freshUrl = vi.fn(async (trackId) => `/fresh/${trackId}?${++n}`)
     audio = fakeAudio()
-    retry = createTrackRetry({ freshUrl })
+    events = []
+    const onEvent = (type, about) => events.push({ type, ...about })
+    retry = createTrackRetry({ freshUrl, onEvent })
     retry.attach(audio)
     playsHeard = 0
     audio.addEventListener('error', () => retry.failed(info()))
@@ -377,6 +379,43 @@ describe('track retry', () => {
     await pass(3 * SECOND)
     expect(retries()).toHaveLength(1)
     expect(audio.paused).toBe(false)
+  })
+
+  it('tells of each retry, of those that got no stream URL, and of giving up', async () => {
+    choose(lamplight)
+    fail()
+    freshUrl.mockRejectedValueOnce(new TypeError('no /stream?jwt=secret'))
+    await pass(3 * SECOND)
+    await pass(6 * SECOND)
+    expect(events).toEqual([
+      { type: 'retryStarted', trackId: 't1', attempt: 1 },
+      { type: 'retryFailed', trackId: 't1', attempt: 1, detail: 'network' },
+      { type: 'retryStarted', trackId: 't1', attempt: 2 },
+    ])
+
+    // Asking for one at once starts the pace over, but not the count
+    retry.retryNow()
+    await pass(0)
+    expect(events[3]).toEqual({
+      type: 'retryStarted',
+      trackId: 't1',
+      attempt: 3,
+    })
+    await pass(5 * MINUTE)
+    expect(events.at(-1)).toEqual({ type: 'retryGaveUp', trackId: 't1' })
+  })
+
+  it('tells when play is pressed with nothing to play', async () => {
+    choose(lamplight)
+    fail()
+    audio.pause()
+    await pass(0)
+    expect(events).toEqual([])
+    retry.failed(info())
+    expect(events).toEqual([
+      { type: 'playbackError', trackId: 't1', detail: 'noSource' },
+      { type: 'retryStarted', trackId: 't1', attempt: 1 },
+    ])
   })
 
   it('leaves Internet Radio alone', async () => {

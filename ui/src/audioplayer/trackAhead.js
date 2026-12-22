@@ -13,6 +13,7 @@
 // trackAhead.test.jsx runs against the real package, so an upgrade that moves
 // any of these fails there.
 import { useEffect, useRef } from 'react'
+import { failureDetail, playbackDiagnostics } from '../diagnostics'
 import { downloads } from '../download'
 import { checkAudioResponse } from '../download/browserStorage'
 import subsonic from '../subsonic'
@@ -34,7 +35,9 @@ const fetchAudio = async ({ trackId, musicSrc }, signal) => {
   return audio
 }
 
-export const createTrackAhead = ({ isOnDevice }) => {
+// onEvent(type, about) hears what becomes of each download, for playback
+// diagnostics.
+export const createTrackAhead = ({ isOnDevice, onEvent = () => {} }) => {
   let detach = null
   let player = null // the package's component instance
 
@@ -51,7 +54,9 @@ export const createTrackAhead = ({ isOnDevice }) => {
   const release = (copy) => {
     copies.delete(copy)
     copy.controller.abort()
-    if (copy.url) URL.revokeObjectURL(copy.url)
+    const { trackId, url, failed } = copy
+    if (url) URL.revokeObjectURL(url)
+    else if (!failed) onEvent('downloadAheadCancelled', { trackId })
   }
 
   // Where a queued Track can start from without asking the server, if anywhere
@@ -67,11 +72,16 @@ export const createTrackAhead = ({ isOnDevice }) => {
     const { trackId } = track
     const copy = { trackId, controller: new AbortController() }
     copies.add(copy)
+    onEvent('downloadAheadStarted', { trackId })
     try {
       const audio = await fetchAudio(track, copy.controller.signal)
-      if (copies.has(copy)) copy.url = URL.createObjectURL(audio)
-    } catch {
+      if (!copies.has(copy)) return
+      copy.url = URL.createObjectURL(audio)
+      onEvent('downloadAheadReady', { trackId })
+    } catch (error) {
       copy.failed = true
+      if (!copies.has(copy)) return // cancelled
+      onEvent('downloadAheadFailed', { trackId, detail: failureDetail(error) })
     }
   }
 
@@ -220,6 +230,7 @@ export const createTrackAhead = ({ isOnDevice }) => {
 
 export const trackAhead = createTrackAhead({
   isOnDevice: (trackId) => downloads.isTrackDownloaded(trackId),
+  onEvent: (type, about) => playbackDiagnostics.record(type, about),
 })
 
 // useTrackAhead downloads the next Track ahead for the player package. Returns
