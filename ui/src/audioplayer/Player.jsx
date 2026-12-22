@@ -28,6 +28,7 @@ import { keyMap } from '../hotkeys'
 import keyHandlers from './keyHandlers'
 import { replayGainForChain } from '../utils/calculateReplayGain'
 import { audioChain } from './audioChain'
+import { useTrackAhead } from './trackAhead'
 import { detectBrowserProfile, decisionService } from '../transcode'
 import { APP_NAME } from '../consts'
 import { useStationRefill } from '../station/useStationRefill'
@@ -67,6 +68,7 @@ const Player = () => {
   const { authenticated } = useAuthState()
   useStationRefill()
   const stationSkips = useStationSkips()
+  const playerRef = useTrackAhead(playerState)
 
   // Keep a ref to playerState so the mount effect can read the latest value
   // without re-triggering on every queue/position change
@@ -457,6 +459,7 @@ const Player = () => {
   return (
     <PlayerThemeProvider theme={theme} cover={cover}>
       <ReactJkMusicPlayer
+        ref={playerRef}
         {...options}
         className={classes.player}
         onAudioListsChange={onAudioListsChange}
